@@ -1,0 +1,201 @@
+name: shop-v2
+services:
+  catalog-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?run init-dev.ps1}
+    volumes:
+    - catalog-v2-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U catalog -d catalog
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  catalog-api:
+    build:
+      context: .
+      args:
+        PROJECT: src/Services/Catalog/Catalog.Api/Catalog.Api.csproj
+        ASSEMBLY: Catalog.Api.dll
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__Provider: PostgreSql
+      ConnectionStrings__Database: Host=catalog-db;Port=5432;Database=catalog;Username=catalog;Password=${CATALOG_DB_PASSWORD:?run init-dev.ps1}
+      Jwt__PublicKey: ${JWT_PUBLIC_KEY:?run init-dev.ps1}
+      Cache__Provider: Redis
+      Cache__Connection: redis:6379,password=${REDIS_PASSWORD:?run init-dev.ps1},abortConnect=false,connectTimeout=2000,syncTimeout=2000,asyncTimeout=2000
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  ordering-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ordering
+      POSTGRES_USER: ordering
+      POSTGRES_PASSWORD: ${ORDERING_DB_PASSWORD:?run init-dev.ps1}
+    volumes:
+    - ordering-v2-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U ordering -d ordering
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  ordering-api:
+    build:
+      context: .
+      args:
+        PROJECT: src/Services/Ordering/Ordering.Api/Ordering.Api.csproj
+        ASSEMBLY: Ordering.Api.dll
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__Provider: PostgreSql
+      ConnectionStrings__Database: Host=ordering-db;Port=5432;Database=ordering;Username=ordering;Password=${ORDERING_DB_PASSWORD:?run init-dev.ps1}
+      Jwt__PublicKey: ${JWT_PUBLIC_KEY:?run init-dev.ps1}
+      Messaging__Enabled: 'true'
+      Messaging__Uri: amqp://shop:${RABBIT_PASSWORD:?run init-dev.ps1}@rabbitmq:5672/%2F
+      Services__Catalog: http://catalog-api:8080/
+    depends_on:
+      ordering-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      catalog-api:
+        condition: service_started
+  identity-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:?run init-dev.ps1}
+    volumes:
+    - identity-v2-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U identity -d identity
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  identity-api:
+    build:
+      context: .
+      args:
+        PROJECT: src/Services/Identity/Identity.Api/Identity.Api.csproj
+        ASSEMBLY: Identity.Api.dll
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__Provider: PostgreSql
+      ConnectionStrings__Database: Host=identity-db;Port=5432;Database=identity;Username=identity;Password=${IDENTITY_DB_PASSWORD:?run init-dev.ps1}
+      Jwt__PublicKey: ${JWT_PUBLIC_KEY:?run init-dev.ps1}
+      Jwt__PrivateKey: ${JWT_PRIVATE_KEY:?run init-dev.ps1}
+      Admin__Email: ${ADMIN_EMAIL:?run init-dev.ps1}
+      Admin__Password: ${ADMIN_PASSWORD:?run init-dev.ps1}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+  notifications-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?run init-dev.ps1}
+    volumes:
+    - notifications-v2-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U notifications -d notifications
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  notifications-api:
+    build:
+      context: .
+      args:
+        PROJECT: src/Services/Notifications/Notifications.Api/Notifications.Api.csproj
+        ASSEMBLY: Notifications.Api.dll
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__Provider: PostgreSql
+      ConnectionStrings__Database: Host=notifications-db;Port=5432;Database=notifications;Username=notifications;Password=${NOTIFICATIONS_DB_PASSWORD:?run
+        init-dev.ps1}
+      Jwt__PublicKey: ${JWT_PUBLIC_KEY:?run init-dev.ps1}
+      Messaging__Enabled: 'true'
+      Messaging__Uri: amqp://shop:${RABBIT_PASSWORD:?run init-dev.ps1}@rabbitmq:5672/%2F
+    depends_on:
+      notifications-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: shop
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?run init-dev.ps1}
+    ports:
+    - 127.0.0.1:15672:15672
+    volumes:
+    - rabbit-v2-data:/var/lib/rabbitmq
+    healthcheck:
+      test:
+      - CMD
+      - rabbitmq-diagnostics
+      - -q
+      - ping
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command:
+    - redis-server
+    - --requirepass
+    - ${REDIS_PASSWORD:?run init-dev.ps1}
+    - --maxmemory
+    - 128mb
+    - --maxmemory-policy
+    - allkeys-lru
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?run init-dev.ps1}
+    healthcheck:
+      test:
+      - CMD
+      - redis-cli
+      - ping
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  gateway-api:
+    build:
+      context: .
+      args:
+        PROJECT: src/Gateway/Gateway.Api/Gateway.Api.csproj
+        ASSEMBLY: Gateway.Api.dll
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__PublicKey: ${JWT_PUBLIC_KEY:?run init-dev.ps1}
+      ReverseProxy__Clusters__catalog__Destinations__catalog-api__Address: http://catalog-api:8080/
+      ReverseProxy__Clusters__ordering__Destinations__ordering-api__Address: http://ordering-api:8080/
+      ReverseProxy__Clusters__identity__Destinations__identity-api__Address: http://identity-api:8080/
+      ReverseProxy__Clusters__notifications__Destinations__notifications-api__Address: http://notifications-api:8080/
+    ports:
+    - 127.0.0.1:${GATEWAY_PORT:-8080}:8080
+    depends_on:
+    - catalog-api
+    - ordering-api
+    - identity-api
+    - notifications-api
+volumes:
+  catalog-v2-data: {}
+  ordering-v2-data: {}
+  identity-v2-data: {}
+  notifications-v2-data: {}
+  rabbit-v2-data: {}

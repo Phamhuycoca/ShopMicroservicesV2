@@ -1,0 +1,13 @@
+**/bin
+**/obj
+**/data
+**/*.db*
+.git
+.vs
+.idea
+.env
+TestResults
+
+**/.env
+**/.secrets
+**/data

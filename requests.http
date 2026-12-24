@@ -1,0 +1,56 @@
+@gateway = http://localhost:8080
+@adminToken = PASTE_ADMIN_JWT
+@customerToken = PASTE_CUSTOMER_JWT
+@productId = 11111111-1111-1111-1111-111111111111
+@orderId = 00000000-0000-0000-0000-000000000000
+
+### Register customer; role is always Customer
+POST {{gateway}}/api/identity/register
+Content-Type: application/json
+
+{"email":"demo@example.com","password":"ChangeThisDev123!"}
+
+### Login, copy accessToken to customerToken
+POST {{gateway}}/api/identity/login
+Content-Type: application/json
+
+{"email":"demo@example.com","password":"ChangeThisDev123!"}
+
+### Admin login: replace password with ADMIN_PASSWORD from private .env
+POST {{gateway}}/api/identity/login
+Content-Type: application/json
+
+{"email":"admin@example.com","password":"PASTE_GENERATED_ADMIN_PASSWORD"}
+
+### Profile
+GET {{gateway}}/api/identity/me
+Authorization: Bearer {{customerToken}}
+
+### Public Catalog
+GET {{gateway}}/api/catalog/products
+
+### Admin only
+POST {{gateway}}/api/catalog/products
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"name":"Tai nghe","price":490000,"isActive":true}
+
+### Customer creates order, sub claim identifies owner
+POST {{gateway}}/api/orders
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{"items":[{"productId":"{{productId}}","quantity":2}]}
+
+### List own orders
+GET {{gateway}}/api/orders
+Authorization: Bearer {{customerToken}}
+
+### Cancel own order
+POST {{gateway}}/api/orders/{{orderId}}/cancel
+Authorization: Bearer {{customerToken}}
+
+### Event notifications received via RabbitMQ
+GET {{gateway}}/api/notifications
+Authorization: Bearer {{customerToken}}

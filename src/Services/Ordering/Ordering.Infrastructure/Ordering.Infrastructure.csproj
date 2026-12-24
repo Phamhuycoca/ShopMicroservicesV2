@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <ProjectReference Include="../Ordering.Application/Ordering.Application.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Shop.Messaging/Shop.Messaging.csproj" />
+  </ItemGroup>
+</Project>
